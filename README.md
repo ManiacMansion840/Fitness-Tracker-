@@ -4,7 +4,8 @@ Statische Web-App zum Scannen von Lebensmitteln und Tracken von Kalorien, Protei
 
 ## Features
 
-- **📷 Barcode-Scan per Kamera** (ZXing) oder manuelle Barcode-Eingabe
+- **🍽 Teller fotografieren**: Foto vom Essen aufnehmen (Kamera oder Galerie) – ein lokal im Browser laufendes KI-Modell (TensorFlow.js MobileNet, das Foto verlässt das Gerät nicht) erkennt das Gericht; passende Nährwerte und eine Mengen-Empfehlung aus eingebauter Datenbank; danach nur noch Menge anpassen und hinzufügen
+- **📷 Barcode-Scan per Kamera** (ZXing) oder manuelle Barcode-Eingabe – genauer für verpackte Produkte
 - **Open-Food-Facts-Anbindung**: Produktsuche + Barcode-Lookup mit echten Nährwerten (pro 100 g)
 - **Manuelle Erfassung** für Lebensmittel ohne Barcode
 - **Tagebuch** mit Mahlzeiten (Frühstück, Mittag, Abendessen, Snacks), Tages-Summen und Fortschrittsbalken
@@ -27,6 +28,7 @@ Im Internet z. B. über GitHub Pages (HTTPS) funktioniert alles ebenfalls.
 ## Technisches
 
 - Reines HTML/CSS/JS (ES-Module), keine Build-Schritte
+- [TensorFlow.js + MobileNet](https://www.tensorflow.org/js) für die On-Device-Bilderkennung (CDN, Modell wird beim ersten Foto geladen und gecacht)
 - [Chart.js](https://www.chartjs.org/) für Diagramme (CDN)
 - [ZXing](https://github.com/zxing-js/browser) für Barcode-Erkennung (CDN)
 - [Open Food Facts API v2](https://world.openfoodfacts.org/data) für Produktdaten (CORS offen, direkt aus dem Browser)
@@ -39,4 +41,6 @@ Im Internet z. B. über GitHub Pages (HTTPS) funktioniert alles ebenfalls.
 - `js/db.js` – localStorage-Persistenz
 - `js/off.js` – Open-Food-Facts-Client
 - `js/scanner.js` – Kamera-Scan
+- `js/vision.js` – Foto-Klassifikation (TensorFlow.js, on-device)
+- `js/fooddb.js` – eingebaute Gericht→Nährwert-Tabelle für die Foto-Erkennung
 - `js/app.js` – UI-Logik

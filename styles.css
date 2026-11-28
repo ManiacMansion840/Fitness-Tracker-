@@ -215,3 +215,28 @@ fieldset.per100 label { display: flex; flex-direction: column; gap: 0.2rem; font
   .kcal-big { font-size: 1.5rem; }
   header h1 { font-size: 1.1rem; }
 }
+
+.btn-label {
+  display: inline-block;
+  background: var(--accent);
+  color: #052e16;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+.btn-label.secondary {
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+.btn-label:hover { filter: brightness(1.1); }
+
+.dish-preview {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  border-radius: var(--radius);
+  margin-top: 0.8rem;
+}
