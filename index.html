@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Essen scannen, Nährwerte tracken, Kalorien & Makros automatisch summieren und Fitness-Fortschritt verfolgen.">
+<title>FoodScan Tracker – Nährstoffe & Fitness</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍎</text></svg>">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>🍎 FoodScan Tracker</h1>
+  <nav>
+    <button class="nav-btn active" data-tab="diary">Tagebuch</button>
+    <button class="nav-btn" data-tab="scan">Scannen</button>
+    <button class="nav-btn" data-tab="history">Verlauf</button>
+    <button class="nav-btn" data-tab="profile">Profil &amp; Ziele</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ===================== TAGEBUCH ===================== -->
+  <section id="tab-diary" class="tab active">
+    <div id="profileHint" class="hint hidden">
+      ℹ️ Trag zuerst unter <b>Profil &amp; Ziele</b> deine Daten ein, damit Soll-Werte (Kalorien &amp; Makros) berechnet werden.
+    </div>
+
+    <div class="date-nav">
+      <button id="prevDay" title="Vorheriger Tag">←</button>
+      <input type="date" id="dateInput">
+      <button id="nextDay" title="Nächster Tag">→</button>
+      <button id="todayBtn">Heute</button>
+      <span id="dateLabel" class="date-label"></span>
+    </div>
+
+    <div id="summary" class="summary-grid"></div>
+
+    <div class="actions">
+      <button id="addFoodBtn" class="primary">＋ Lebensmittel hinzufügen</button>
+    </div>
+
+    <div id="meals"></div>
+  </section>
+
+  <!-- ===================== SCANNEN ===================== -->
+  <section id="tab-scan" class="tab">
+    <div class="card scan-card">
+      <h2>Barcode scannen</h2>
+      <p>Erlaube den Kamerazugriff und halte den Barcode deines Produkts vor die Kamera. Der Barcode wird automatisch erkannt und das Produkt bei Open Food Facts nachgeschlagen.</p>
+      <div class="actions">
+        <button id="startScanBtn" class="primary">📷 Kamera starten</button>
+        <button id="stopScanBtn" class="hidden">Scan stoppen</button>
+      </div>
+      <video id="scanVideo" playsinline muted class="hidden"></video>
+      <div id="scanStatus" class="status"></div>
+    </div>
+
+    <div class="card">
+      <h2>Barcode manuell eingeben</h2>
+      <div class="row">
+        <input type="text" id="barcodeInput" inputmode="numeric" placeholder="z. B. 4250752701234">
+        <button id="barcodeLookupBtn">Suchen</button>
+      </div>
+      <div class="status">Tipp: Ohne Kamera kannst du das Produkt auch über die Suche im Tagebuch finden.</div>
+    </div>
+  </section>
+
+  <!-- ===================== VERLAUF ===================== -->
+  <section id="tab-history" class="tab">
+    <div class="card">
+      <div class="row">
+        <label for="rangeSel">Zeitraum:</label>
+        <select id="rangeSel">
+          <option value="7">7 Tage</option>
+          <option value="14" selected>14 Tage</option>
+          <option value="30">30 Tage</option>
+          <option value="90">90 Tage</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card"><h3>Kalorien pro Tag</h3><canvas id="chartKcal"></canvas></div>
+      <div class="card"><h3>Protein pro Tag</h3><canvas id="chartProtein"></canvas></div>
+      <div class="card"><h3>Makro-Verteilung (heute)</h3><canvas id="chartMacros"></canvas></div>
+      <div class="card"><h3>Gewichtsverlauf</h3><canvas id="chartWeight"></canvas></div>
+    </div>
+
+    <div id="stats" class="summary-grid"></div>
+
+    <div class="card">
+      <h3>Gewicht eintragen</h3>
+      <form id="weightForm" class="row">
+        <input type="date" id="weightDate" required>
+        <input type="number" id="weightKg" step="0.1" min="20" max="400" placeholder="kg" required>
+        <button type="submit" class="primary">Speichern</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ===================== PROFIL & ZIELE ===================== -->
+  <section id="tab-profile" class="tab">
+    <div class="card">
+      <h2>Dein Profil</h2>
+      <form id="profileForm" class="form-grid">
+        <label>Geschlecht
+          <select name="sex">
+            <option value="m">Männlich</option>
+            <option value="w">Weiblich</option>
+          </select>
+        </label>
+        <label>Alter (Jahre)
+          <input type="number" name="age" min="10" max="120" step="1" required>
+        </label>
+        <label>Größe (cm)
+          <input type="number" name="height" min="100" max="250" step="1" required>
+        </label>
+        <label>Gewicht (kg)
+          <input type="number" name="weight" min="20" max="400" step="0.1" required>
+        </label>
+        <label>Aktivitätslevel
+          <select name="activity">
+            <option value="1.2">Sitzend / kaum aktiv</option>
+            <option value="1.375">Wenig aktiv (1–2× Sport/Woche)</option>
+            <option value="1.55" selected>Moderat aktiv (3–5× Sport/Woche)</option>
+            <option value="1.725">Sehr aktiv (6–7× Sport/Woche)</option>
+            <option value="1.9">Extrem aktiv (körperlich anstrengender Job + Sport)</option>
+          </select>
+        </label>
+        <label>Ziel
+          <select name="goal">
+            <option value="lose">Abnehmen (−500 kcal/Tag)</option>
+            <option value="maintain" selected>Gewicht halten</option>
+            <option value="gain">Muskelaufbau (+300 kcal/Tag)</option>
+          </select>
+        </label>
+        <label>Protein pro kg Körpergewicht (g)
+          <input type="number" name="proteinPerKg" min="1.2" max="3" step="0.1" value="2.0">
+        </label>
+        <label>Fettanteil an den Kalorien
+          <select name="fatPercent">
+            <option value="0.25">25 %</option>
+            <option value="0.30" selected>30 %</option>
+            <option value="0.35">35 %</option>
+          </select>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="primary">Profil speichern</button>
+          <span id="profileSaved" class="status hidden">✔ Gespeichert</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Berechnete Tagesziele</h2>
+      <div id="targetPreview" class="target-preview"></div>
+      <p class="status">Grundumsatz (Mifflin-St.Jeor) × Aktivitätsfaktor = Gesamtumsatz (TDEE). Das Ziel passt sich deinem gewählten Ziel an.</p>
+    </div>
+
+    <div class="card">
+      <h2>Daten sichern</h2>
+      <div class="actions">
+        <button id="exportBtn">⬇ Exportieren (JSON)</button>
+        <button id="importBtn">⬆ Importieren</button>
+        <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+        <button id="clearBtn" class="danger">🗑 Alle Daten löschen</button>
+      </div>
+      <p class="status">Alle Daten bleiben lokal in deinem Browser (localStorage).</p>
+    </div>
+  </section>
+</main>
+
+<!-- ===================== MODAL: LEBENSMITTEL HINZUFÜGEN ===================== -->
+<div id="foodModal" class="modal hidden">
+  <div class="modal-box">
+    <button class="close" id="closeFoodModal" title="Schließen">✕</button>
+    <h2>Lebensmittel hinzufügen</h2>
+    <div class="mini-tabs">
+      <button data-foodtab="barcode" class="active">Barcode</button>
+      <button data-foodtab="search">Suche</button>
+      <button data-foodtab="manual">Manuell</button>
+    </div>
+
+    <div id="foodtab-barcode" class="foodtab">
+      <div class="row">
+        <input type="text" id="mBarcode" inputmode="numeric" placeholder="Barcode eingeben…">
+        <button id="mBarcodeGo">Suchen</button>
+      </div>
+      <p class="status">Oder nutze den Tab <b>Scannen</b> für die Kamera.</p>
+    </div>
+
+    <div id="foodtab-search" class="foodtab hidden">
+      <div class="row">
+        <input type="search" id="mSearch" placeholder="z. B. Haferflocken, Hähnchenbrust…">
+        <button id="mSearchGo">Suchen</button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </div>
+
+    <div id="foodtab-manual" class="foodtab hidden">
+      <form id="manualForm" class="form-grid">
+        <label>Name*<input name="mName" required placeholder="z. B. Reis, gekocht"></label>
+        <label>Marke<input name="mBrand" placeholder="optional"></label>
+        <label>Menge (g)*<input name="mGrams" type="number" min="1" step="1" value="150" required></label>
+        <label>Mahlzeit
+          <select name="mMeal">
+            <option value="breakfast">Frühstück</option>
+            <option value="lunch">Mittagessen</option>
+            <option value="dinner">Abendessen</option>
+            <option value="snacks" selected>Snacks</option>
+          </select>
+        </label>
+        <fieldset class="per100">
+          <legend>Nährwerte pro 100 g</legend>
+          <label>kcal<input name="mKcal" type="number" step="0.1" min="0" value="0"></label>
+          <label>Protein (g)<input name="mProtein" type="number" step="0.1" min="0" value="0"></label>
+          <label>Kohlenhydrate (g)<input name="mCarbs" type="number" step="0.1" min="0" value="0"></label>
+          <label>Fett (g)<input name="mFat" type="number" step="0.1" min="0" value="0"></label>
+          <label>davon gesättigt (g)<input name="mSatFat" type="number" step="0.1" min="0" value="0"></label>
+          <label>davon Zucker (g)<input name="mSugars" type="number" step="0.1" min="0" value="0"></label>
+          <label>Ballaststoffe (g)<input name="mFiber" type="number" step="0.1" min="0" value="0"></label>
+          <label>Salz (g)<input name="mSalt" type="number" step="0.01" min="0" value="0"></label>
+        </fieldset>
+        <div class="form-actions">
+          <button type="submit" class="primary">Hinzufügen</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="productPanel" class="product-panel hidden">
+      <div class="pp-head">
+        <img id="ppImage" alt="" class="hidden">
+        <div>
+          <h3 id="ppName"></h3>
+          <div id="ppBrand" class="brand"></div>
+          <div id="ppPer100" class="status"></div>
+        </div>
+      </div>
+      <div class="row">
+        <label>Menge (g)<input type="number" id="ppGrams" min="1" step="1" value="100"></label>
+        <label>Mahlzeit
+          <select id="ppMeal">
+            <option value="breakfast">Frühstück</option>
+            <option value="lunch">Mittagessen</option>
+            <option value="dinner">Abendessen</option>
+            <option value="snacks" selected>Snacks</option>
+          </select>
+        </label>
+        <button id="ppAdd" class="primary">Hinzufügen</button>
+      </div>
+    </div>
+
+    <div id="foodStatus" class="status"></div>
+  </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
