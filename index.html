@@ -58,6 +58,19 @@
     </div>
 
     <div class="card">
+      <h2>🍽 Teller fotografieren</h2>
+      <p>Fotografiere einfach, was du essen willst. Die KI erkennt das Gericht <b>lokal auf deinem Gerät</b> (das Foto wird nicht hochgeladen) und schlägt Nährwerte + eine typische Menge vor. Tippe auf das erkannte Gericht, passe ggf. die Grammzahl an und füge es hinzu.</p>
+      <div class="actions">
+        <label class="btn-label">📸 Foto aufnehmen<input type="file" id="dishCamera" accept="image/*" capture="environment" class="hidden"></label>
+        <label class="btn-label secondary">🖼 Aus Galerie…<input type="file" id="dishFile" accept="image/*" class="hidden"></label>
+      </div>
+      <img id="dishPreview" class="dish-preview hidden" alt="Foto deines Tellers">
+      <div id="dishStatus" class="status"></div>
+      <div id="dishResults" class="search-results"></div>
+      <p class="status">Hinweis: Beim ersten Foto werden ca. 16 MB Modelldaten geladen (danach gecacht). Für verpackte Produkte nutze den Barcode-Scan oben – der ist genauer.</p>
+    </div>
+
+    <div class="card">
       <h2>Barcode manuell eingeben</h2>
       <div class="row">
         <input type="text" id="barcodeInput" inputmode="numeric" placeholder="z. B. 4250752701234">

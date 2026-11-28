@@ -2,6 +2,8 @@ import { NUTRIENTS, MEALS, scaleNutrients, sumDay, computeTargets, todayISO, shi
 import * as db from './db.js';
 import { fetchByBarcode, searchProducts } from './off.js';
 import { startScanner, stopScanner } from './scanner.js';
+import { classifyDish } from './vision.js';
+import { matchFood } from './fooddb.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -382,7 +384,7 @@ function showProductPanel(p) {
   const img = $('#ppImage');
   if (p.image) { img.src = p.image; img.classList.remove('hidden'); } else { img.classList.add('hidden'); }
   const grams = parseInt(String(p.quantity).replace(/[^0-9]/g, ''), 10);
-  $('#ppGrams').value = grams >= 10 ? grams : 100;
+  $('#ppGrams').value = p.defaultGrams || (grams >= 10 ? grams : 100);
   $('#productPanel').classList.remove('hidden');
   $('#productPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -474,6 +476,61 @@ $('#barcodeLookupBtn').addEventListener('click', async () => {
   await lookupBarcode(code);
 });
 $('#barcodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#barcodeLookupBtn').click(); } });
+
+/* ---------------- Teller fotografieren ---------------- */
+async function handleDishImage(file) {
+  if (!file) return;
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const img = $('#dishPreview');
+  img.src = dataUrl;
+  img.classList.remove('hidden');
+  const status = $('#dishStatus');
+  const results = $('#dishResults');
+  results.innerHTML = '';
+  status.textContent = 'KI-Modell wird geladen / Bild wird analysiert… (erstmalig ca. 16 MB Download)';
+  try {
+    const preds = await classifyDish(img);
+    status.textContent = 'Erkannt – tippe auf das passende Gericht:';
+    let shown = 0;
+    for (const p of preds) {
+      const food = matchFood(p.className);
+      if (!food) continue;
+      shown++;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sr-item';
+      btn.innerHTML = `<span><span class="sr-name">${esc(food.name)}</span> <span class="sr-sub">${Math.round(p.probability * 100)} % sicher</span><br>
+        <span class="sr-sub">${round1(food.per100.kcal)} kcal/100 g · Vorschlag: ${food.grams} g</span></span>`;
+      btn.addEventListener('click', () => {
+        openFoodModal('search');
+        showProductPanel({
+          name: food.name,
+          brand: '🤖 Foto-Erkennung',
+          barcode: '',
+          quantity: '',
+          image: dataUrl,
+          per100: { ...food.per100 },
+          defaultGrams: food.grams,
+        });
+      });
+      results.appendChild(btn);
+      if (shown >= 5) break;
+    }
+    if (!shown) {
+      status.textContent = 'Kein Gericht erkannt. Foto näher und bei gutem Licht aufnehmen – oder Barcode/Suche/manuelle Eingabe nutzen.';
+    }
+  } catch (err) {
+    status.textContent = 'Foto-Erkennung nicht verfügbar (' + err.message + '). Bitte Barcode-Scan, Suche oder manuelle Eingabe nutzen.';
+  }
+}
+
+$('#dishCamera').addEventListener('change', (e) => { handleDishImage(e.target.files[0]); e.target.value = ''; });
+$('#dishFile').addEventListener('change', (e) => { handleDishImage(e.target.files[0]); e.target.value = ''; });
 
 /* ---------------- Init ---------------- */
 $('#weightDate').value = todayISO();
