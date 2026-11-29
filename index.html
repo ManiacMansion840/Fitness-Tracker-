@@ -36,6 +36,7 @@
     </div>
 
     <div id="summary" class="summary-grid"></div>
+    <div id="waterSection"></div>
 
     <div class="actions">
       <button id="addFoodBtn" class="primary">＋ Lebensmittel hinzufügen</button>
@@ -169,6 +170,9 @@
             <option value="0.30" selected>30 %</option>
             <option value="0.35">35 %</option>
           </select>
+        </label>
+        <label>Wasserziel (ml/Tag)
+          <input type="number" name="waterMl" min="500" max="10000" step="50" value="2500">
         </label>
         <div class="form-actions">
           <button type="submit" class="primary">Profil speichern</button>

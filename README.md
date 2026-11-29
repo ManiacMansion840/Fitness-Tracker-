@@ -6,6 +6,7 @@ Statische Web-App zum Scannen von Lebensmitteln und Tracken von Kalorien, Protei
 
 - **🍽 Teller fotografieren (Foto → fertig)**: Foto aufnehmen (Kamera/Galerie) – ein lokal im Browser laufendes Food-101-KI-Modell (ConvNeXt-tiny via transformers.js, das Foto verlässt das Gerät nicht) analysiert Vollbild **und 3×3 Ausschnitte**, erkennt also auch **mehrere Gerichte auf einem Teller**; pro Gericht: Nährwerte + Mengen-Vorschlag aus eingebauter Datenbank. Einzeln antippen (Menge anpassen) oder **„Alle erkannten hinzufügen"** (Mahlzeit wird nach Tageszeit vorgeschlagen)
 - **Mikronährstoffe**: Vitamin A/C/D/E/K, B1/B6/B12, Folsäure, Calcium, Eisen, Magnesium, Kalium, Zink, Jod, Selen – pro Tag getrackt mit DGE-Sollwerten (aus Open Food Facts, Foto-Datenbank oder manueller Eingabe)
+- **💧 Flüssigkeitstracking**: Wasserziel pro Tag (Standard 2500 ml, im Profil einstellbar), Quick-Buttons (+250/+500/+1000 ml) und eigene Menge im Tagebuch, Ø im Verlauf
 - **📷 Barcode-Scan per Kamera** (ZXing) oder manuelle Barcode-Eingabe – genauer für verpackte Produkte
 - **Open-Food-Facts-Anbindung**: Produktsuche + Barcode-Lookup mit echten Nährwerten (pro 100 g)
 - **Manuelle Erfassung** für Lebensmittel ohne Barcode

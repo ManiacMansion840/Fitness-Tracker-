@@ -96,7 +96,8 @@ export function computeTargets(p) {
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   const sex = p.sex === 'w' ? 'w' : 'm';
   const micro = Object.fromEntries(MICRONUTRIENTS.map((mn) => [mn.key, MICRO_TARGETS[mn.key][sex]]));
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal, protein, carbs, fat, micro };
+  const waterMl = Math.max(500, Math.round(Number(p.waterMl) || 2500));
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal, protein, carbs, fat, micro, waterMl };
 }
 
 export function todayISO() {
