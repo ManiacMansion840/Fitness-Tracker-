@@ -86,7 +86,7 @@ export function resetClassifier() {
 function downscale(imgEl, max = 1024) {
   const w = imgEl.naturalWidth || imgEl.width;
   const h = imgEl.naturalHeight || imgEl.height;
-  if (!w || !h) return imgEl;
+  if (!w || !h) throw new Error('Bild hat keine gültige Größe (0×0) – bitte Foto erneut aufnehmen.');
   const s = Math.min(1, max / Math.max(w, h));
   if (s === 1) return imgEl;
   const c = document.createElement('canvas');
@@ -97,8 +97,8 @@ function downscale(imgEl, max = 1024) {
 }
 
 function gridCrops(imgEl, n) {
-  const w = imgEl.naturalWidth || imgEl.width || (imgEl.width || 0);
-  const h = imgEl.naturalHeight || imgEl.height || (imgEl.height || 0);
+  const w = imgEl.naturalWidth || imgEl.width;
+  const h = imgEl.naturalHeight || imgEl.height;
   if (!w || !h) return [];
   const canvas = document.createElement('canvas');
   canvas.width = 224;
