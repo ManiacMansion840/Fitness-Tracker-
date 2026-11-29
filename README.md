@@ -4,7 +4,8 @@ Statische Web-App zum Scannen von Lebensmitteln und Tracken von Kalorien, Protei
 
 ## Features
 
-- **🍽 Teller fotografieren**: Foto vom Essen aufnehmen (Kamera oder Galerie) – ein lokal im Browser laufendes KI-Modell (TensorFlow.js MobileNet, das Foto verlässt das Gerät nicht) erkennt das Gericht; passende Nährwerte und eine Mengen-Empfehlung aus eingebauter Datenbank; danach nur noch Menge anpassen und hinzufügen
+- **🍽 Teller fotografieren (Foto → fertig)**: Foto aufnehmen (Kamera/Galerie) – ein lokal im Browser laufendes Food-101-KI-Modell (ConvNeXt-tiny via transformers.js, das Foto verlässt das Gerät nicht) analysiert Vollbild **und 3×3 Ausschnitte**, erkennt also auch **mehrere Gerichte auf einem Teller**; pro Gericht: Nährwerte + Mengen-Vorschlag aus eingebauter Datenbank. Einzeln antippen (Menge anpassen) oder **„Alle erkannten hinzufügen"** (Mahlzeit wird nach Tageszeit vorgeschlagen)
+- **Mikronährstoffe**: Vitamin A/C/D/E/K, B1/B6/B12, Folsäure, Calcium, Eisen, Magnesium, Kalium, Zink, Jod, Selen – pro Tag getrackt mit DGE-Sollwerten (aus Open Food Facts, Foto-Datenbank oder manueller Eingabe)
 - **📷 Barcode-Scan per Kamera** (ZXing) oder manuelle Barcode-Eingabe – genauer für verpackte Produkte
 - **Open-Food-Facts-Anbindung**: Produktsuche + Barcode-Lookup mit echten Nährwerten (pro 100 g)
 - **Manuelle Erfassung** für Lebensmittel ohne Barcode
@@ -41,6 +42,7 @@ Im Internet z. B. über GitHub Pages (HTTPS) funktioniert alles ebenfalls.
 - `js/db.js` – localStorage-Persistenz
 - `js/off.js` – Open-Food-Facts-Client
 - `js/scanner.js` – Kamera-Scan
-- `js/vision.js` – Foto-Klassifikation (TensorFlow.js, on-device)
-- `js/fooddb.js` – eingebaute Gericht→Nährwert-Tabelle für die Foto-Erkennung
+- `js/vision.js` – Foto-Analyse (Food-101-Modell via transformers.js, on-device; Vollbild + 3×3 Grid, MobileNet-Fallback)
+- `js/dish.js` – führt die Erkennungen zusammen (Multi-Gericht, Mengen-Vorschlag)
+- `js/fooddb.js` – eingebaute Gericht→Nährwert-Tabelle (Makros + Mikronährstoffe) für die Foto-Erkennung
 - `js/app.js` – UI-Logik

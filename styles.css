@@ -240,3 +240,21 @@ fieldset.per100 label { display: flex; flex-direction: column; gap: 0.2rem; font
   border-radius: var(--radius);
   margin-top: 0.8rem;
 }
+
+.micro-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  grid-column: 1 / -1;
+}
+.micro-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.micro-targets { margin-top: 0.8rem; }
+.micro-targets summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+.micro-card h3 { font-size: 1rem; margin: 0 0 0.4rem; }

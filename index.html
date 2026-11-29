@@ -67,7 +67,18 @@
       <img id="dishPreview" class="dish-preview hidden" alt="Foto deines Tellers">
       <div id="dishStatus" class="status"></div>
       <div id="dishResults" class="search-results"></div>
-      <p class="status">Hinweis: Beim ersten Foto werden ca. 16 MB Modelldaten geladen (danach gecacht). Für verpackte Produkte nutze den Barcode-Scan oben – der ist genauer.</p>
+      <div class="row" style="margin-top:0.6rem">
+        <label>Mahlzeit
+          <select id="dishMeal">
+            <option value="breakfast">Frühstück</option>
+            <option value="lunch">Mittagessen</option>
+            <option value="dinner">Abendessen</option>
+            <option value="snacks">Snacks</option>
+          </select>
+        </label>
+        <button id="dishAddAll" class="primary hidden">✅ Alle erkannten hinzufügen</button>
+      </div>
+      <p class="status">Hinweis: Das Bild wird als Ganzes und in 3×3 Ausschnitten analysiert, sodass auch mehrere Gerichte auf einem Teller erkannt werden. Beim ersten Foto werden ca. 30 MB Modelldaten geladen (danach gecacht). Für verpackte Produkte nutze den Barcode-Scan – der ist genauer.</p>
     </div>
 
     <div class="card">
@@ -169,6 +180,7 @@
     <div class="card">
       <h2>Berechnete Tagesziele</h2>
       <div id="targetPreview" class="target-preview"></div>
+      <details class="micro-targets"><summary>Mikronährstoff-Ziele (DGE-Referenzwerte)</summary><div id="microTargetList"></div></details>
       <p class="status">Grundumsatz (Mifflin-St.Jeor) × Aktivitätsfaktor = Gesamtumsatz (TDEE). Das Ziel passt sich deinem gewählten Ziel an.</p>
     </div>
 
@@ -235,6 +247,7 @@
           <label>davon Zucker (g)<input name="mSugars" type="number" step="0.1" min="0" value="0"></label>
           <label>Ballaststoffe (g)<input name="mFiber" type="number" step="0.1" min="0" value="0"></label>
           <label>Salz (g)<input name="mSalt" type="number" step="0.01" min="0" value="0"></label>
+          <div id="microInputs" class="micro-grid"></div>
         </fieldset>
         <div class="form-actions">
           <button type="submit" class="primary">Hinzufügen</button>
