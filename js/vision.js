@@ -45,7 +45,19 @@ async function tryMobileNet(onStatus) {
   if (!window.tf) await loadScript(TFJS);
   if (!window.mobilenet) await loadScript(MOBILENET);
   const model = await window.mobilenet.load({ version: 2, alpha: 1.0 });
-  return async (img) => (await model.classify(img, 5)).map((p) => ({ label: p.className, score: p.probability }));
+  return async (img) => {
+    let input = img;
+    if (typeof input === 'string') {
+      // tf.browser.fromPixels() akzeptiert keine Strings -> in Image umwandeln
+      input = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = input;
+      });
+    }
+    return (await model.classify(input, 5)).map((p) => ({ label: p.className, score: p.probability }));
+  };
 }
 
 async function createClassifier(onStatus) {
@@ -100,17 +112,17 @@ function gridCrops(imgEl, n) {
   const w = imgEl.naturalWidth || imgEl.width;
   const h = imgEl.naturalHeight || imgEl.height;
   if (!w || !h) return [];
-  const canvas = document.createElement('canvas');
-  canvas.width = 224;
-  canvas.height = 224;
-  const ctx = canvas.getContext('2d');
   const cw = w / n;
   const ch = h / n;
   const crops = [];
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      ctx.drawImage(imgEl, x * cw, y * ch, cw, ch, 0, 0, 224, 224);
-      crops.push(canvas.toDataURL('image/jpeg', 0.75));
+      // jedes Crop als eigenes Canvas (String/dataURL wuerde tfjs.fromPixels ablehnen)
+      const c = document.createElement('canvas');
+      c.width = 224;
+      c.height = 224;
+      c.getContext('2d').drawImage(imgEl, x * cw, y * ch, cw, ch, 0, 0, 224, 224);
+      crops.push(c);
     }
   }
   return crops;
