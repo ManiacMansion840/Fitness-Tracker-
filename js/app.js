@@ -2,7 +2,7 @@ import { NUTRIENTS, MICRONUTRIENTS, MEALS, scaleNutrients, sumDay, computeTarget
 import * as db from './db.js';
 import { fetchByBarcode, searchProducts } from './off.js';
 import { startScanner, stopScanner } from './scanner.js';
-import { analyzeDish, preloadClassifier } from './vision.js';
+import { analyzeDish, preloadClassifier, resetClassifier } from './vision.js';
 import { aggregateDishResults } from './dish.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -540,8 +540,11 @@ function mealByHour() {
   return 'snacks';
 }
 
+let lastDishFile = null;
+
 async function handleDishImage(file) {
   if (!file) return;
+  lastDishFile = file;
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
@@ -557,9 +560,11 @@ async function handleDishImage(file) {
   $('#dishAddAll').classList.add('hidden');
   status.textContent = 'KI-Modell lädt und analysiert das Bild (Vollbild + 3×3 Ausschnitte)…';
   try {
-    const raw = await analyzeDish(img, (done, total) => {
-      status.textContent = `Analysiere Bild… ${done}/${total}`;
-    });
+    const raw = await analyzeDish(
+      img,
+      (done, total) => { status.textContent = `Analysiere Bild… ${done}/${total}`; },
+      (s) => { if (s) status.textContent = s; }
+    );
     const items = aggregateDishResults(raw);
     lastDishItems = items;
     if (!items.length) {
@@ -591,7 +596,19 @@ async function handleDishImage(file) {
     addAll.textContent = `✅ Alle ${items.length} erkannten Gerichte hinzufügen`;
     addAll.classList.remove('hidden');
   } catch (err) {
-    status.textContent = 'Foto-Erkennung nicht verfügbar (' + err.message + '). Bitte Barcode-Scan, Suche oder manuelle Eingabe nutzen.';
+    status.innerHTML = `Foto-Erkennung nicht verfügbar.<br>
+      <small>Fehler: ${esc(err.message)}</small><br>
+      <small>Beim ersten Laden werden ca. 34 MB Modelldaten geladen – bitte Internetverbindung prüfen. Danach ist das Modell auch offline verfügbar (Service Worker). Alternativ: Barcode-Scan, Suche oder manuelle Eingabe.</small>`;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'primary';
+    retry.style.marginTop = '0.5rem';
+    retry.textContent = '🔄 Erneut versuchen';
+    retry.addEventListener('click', () => {
+      resetClassifier();
+      if (lastDishFile) handleDishImage(lastDishFile);
+    });
+    results.appendChild(retry);
   }
 }
 
@@ -627,5 +644,8 @@ if (microWrap) {
 }
 const dishMeal = $('#dishMeal');
 if (dishMeal) dishMeal.value = mealByHour();
+if ('serviceWorker' in navigator && location.protocol.startsWith('https')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 renderDiary();
 renderProfile();

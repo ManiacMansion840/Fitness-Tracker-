@@ -1,3 +1,10 @@
+const XFORMERS = 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js';
+const WASM_PATHS = 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/';
+const TFJS = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js';
+const MOBILENET = 'https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js';
+
+const FOOD_MODEL = 'juan1211/pratos-convnext-tiny-food101';
+
 let classifyFnPromise = null;
 
 function loadScript(src) {
@@ -10,44 +17,88 @@ function loadScript(src) {
   });
 }
 
-async function createClassifier() {
-  try {
-    if (!window.transformers) {
-      await loadScript('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js');
-    }
-    const { pipeline, env } = window.transformers;
-    env.allowLocalModels = false;
-    env.backends.onnx.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/';
-    const clf = await pipeline('image-classification', 'juan1211/pratos-convnext-tiny-food101', { quantized: true });
-    return async (img) => {
-      const out = await clf(img, { topk: 5 });
-      return out.map((r) => ({ label: r.label, score: r.score }));
-    };
-  } catch (e) {
-    console.warn('Food-101-Modell nicht ladbar, Fallback auf MobileNet:', e);
+async function tryFoodModel(onStatus) {
+  if (!window.transformers) {
+    onStatus?.('Lade KI-Bibliothek (transformers.js)…');
+    await loadScript(XFORMERS);
   }
-  if (!window.tf) {
-    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
-  }
-  if (!window.mobilenet) {
-    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
-  }
+  const { pipeline, env } = window.transformers;
+  env.allowLocalModels = false;
+  env.backends.onnx.wasm.wasmPaths = WASM_PATHS;
+  onStatus?.('Lade Food-Modell (ca. 34 MB, nur beim ersten Mal)…');
+  const clf = await pipeline('image-classification', FOOD_MODEL, {
+    quantized: true,
+    progress_callback: (p) => {
+      if (p && (p.status === 'progress' || p.status === 'downloading') && typeof p.progress === 'number') {
+        onStatus?.(`Modell-Download… ${Math.round(p.progress)} %`);
+      }
+    },
+  });
+  return async (img) => {
+    const out = await clf(img, { topk: 5 });
+    return out.map((r) => ({ label: r.label, score: r.score }));
+  };
+}
+
+async function tryMobileNet(onStatus) {
+  onStatus?.('Fallback: lade MobileNet…');
+  if (!window.tf) await loadScript(TFJS);
+  if (!window.mobilenet) await loadScript(MOBILENET);
   const model = await window.mobilenet.load({ version: 2, alpha: 1.0 });
   return async (img) => (await model.classify(img, 5)).map((p) => ({ label: p.className, score: p.probability }));
 }
 
-function getClassifier() {
-  if (!classifyFnPromise) classifyFnPromise = createClassifier();
+async function createClassifier(onStatus) {
+  const stages = [tryFoodModel, tryMobileNet];
+  const errors = [];
+  for (const stage of stages) {
+    for (let i = 0; i < 2; i++) {
+      try {
+        return await stage(onStatus);
+      } catch (e) {
+        errors.push(String((e && e.message) || e));
+        console.warn('KI-Modell Ladeversuch fehlgeschlagen:', e);
+        if (i === 0) onStatus?.('Fehler beim Laden – versuche erneut…');
+      }
+    }
+  }
+  throw new Error(errors.join(' | '));
+}
+
+function getClassifier(onStatus) {
+  if (!classifyFnPromise) {
+    classifyFnPromise = createClassifier(onStatus).catch((e) => {
+      classifyFnPromise = null;
+      throw e;
+    });
+  }
   return classifyFnPromise;
 }
 
-export function preloadClassifier() {
-  getClassifier().catch(() => {});
+export function preloadClassifier(onStatus) {
+  getClassifier(onStatus).catch(() => {});
+}
+
+export function resetClassifier() {
+  classifyFnPromise = null;
+}
+
+function downscale(imgEl, max = 1024) {
+  const w = imgEl.naturalWidth || imgEl.width;
+  const h = imgEl.naturalHeight || imgEl.height;
+  if (!w || !h) return imgEl;
+  const s = Math.min(1, max / Math.max(w, h));
+  if (s === 1) return imgEl;
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * s);
+  c.height = Math.round(h * s);
+  c.getContext('2d').drawImage(imgEl, 0, 0, c.width, c.height);
+  return c;
 }
 
 function gridCrops(imgEl, n) {
-  const w = imgEl.naturalWidth || imgEl.width;
-  const h = imgEl.naturalHeight || imgEl.height;
+  const w = imgEl.naturalWidth || imgEl.width || (imgEl.width || 0);
+  const h = imgEl.naturalHeight || imgEl.height || (imgEl.height || 0);
   if (!w || !h) return [];
   const canvas = document.createElement('canvas');
   canvas.width = 224;
@@ -59,20 +110,22 @@ function gridCrops(imgEl, n) {
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       ctx.drawImage(imgEl, x * cw, y * ch, cw, ch, 0, 0, 224, 224);
-      crops.push(canvas.toDataURL('image/jpeg', 0.8));
+      crops.push(canvas.toDataURL('image/jpeg', 0.75));
     }
   }
   return crops;
 }
 
 // Analysiert das Foto als Ganzes (Gewicht 1.5) plus 3x3 Ausschnitte (Gewicht 1).
-export async function analyzeDish(imgEl, onProgress) {
-  const classify = await getClassifier();
+export async function analyzeDish(imgEl, onProgress, onStatus) {
+  const classify = await getClassifier(onStatus);
+  const src = downscale(imgEl);
   const results = [];
-  const full = await classify(imgEl);
+  onStatus?.('Analysiere Vollbild…');
+  const full = await classify(src);
   results.push({ weight: 1.5, preds: full });
   onProgress?.(1, 10);
-  const crops = gridCrops(imgEl, 3);
+  const crops = gridCrops(src, 3);
   for (let i = 0; i < crops.length; i++) {
     const preds = await classify(crops[i]);
     results.push({ weight: 1, preds });

@@ -43,7 +43,8 @@ Im Internet z. B. über GitHub Pages (HTTPS) funktioniert alles ebenfalls.
 - `js/db.js` – localStorage-Persistenz
 - `js/off.js` – Open-Food-Facts-Client
 - `js/scanner.js` – Kamera-Scan
-- `js/vision.js` – Foto-Analyse (Food-101-Modell via transformers.js, on-device; Vollbild + 3×3 Grid, MobileNet-Fallback)
+- `js/vision.js` – Foto-Analyse (Food-101-Modell via transformers.js, on-device; Vollbild + 3×3 Grid, Download-Fortschritt, Retry + MobileNet-Fallback)
+- `sw.js` – Service Worker: cached App + KI-Modell nach dem ersten Laden (offline nutzbar)
 - `js/dish.js` – führt die Erkennungen zusammen (Multi-Gericht, Mengen-Vorschlag)
 - `js/fooddb.js` – eingebaute Gericht→Nährwert-Tabelle (Makros + Mikronährstoffe) für die Foto-Erkennung
 - `js/app.js` – UI-Logik
