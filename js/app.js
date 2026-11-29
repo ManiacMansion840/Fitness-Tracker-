@@ -554,6 +554,13 @@ async function handleDishImage(file) {
   const img = $('#dishPreview');
   img.src = dataUrl;
   img.classList.remove('hidden');
+  try {
+    if (img.decode) await img.decode();
+  } catch (e) { /* ignorieren, Prüfung unten greift */ }
+  if (!img.naturalWidth || !img.naturalHeight) {
+    $('#dishStatus').textContent = 'Bild konnte nicht geladen werden (0×0) – bitte Foto erneut aufnehmen/wählen.';
+    return;
+  }
   const status = $('#dishStatus');
   const results = $('#dishResults');
   results.innerHTML = '';
