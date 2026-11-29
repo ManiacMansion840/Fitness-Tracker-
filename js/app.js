@@ -1,15 +1,15 @@
-import { NUTRIENTS, MEALS, scaleNutrients, sumDay, computeTargets, todayISO, shiftISO, formatDE, round1, uid } from './nutrition.js';
+import { NUTRIENTS, MICRONUTRIENTS, MEALS, scaleNutrients, sumDay, computeTargets, todayISO, shiftISO, formatDE, round1, uid, defaultMicroTargets } from './nutrition.js';
 import * as db from './db.js';
 import { fetchByBarcode, searchProducts } from './off.js';
 import { startScanner, stopScanner } from './scanner.js';
-import { classifyDish } from './vision.js';
-import { matchFood } from './fooddb.js';
+import { analyzeDish, preloadClassifier } from './vision.js';
+import { aggregateDishResults } from './dish.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const DEFAULT_TARGETS = { bmr: 0, tdee: 0, kcal: 2000, protein: 130, carbs: 230, fat: 75 };
+const DEFAULT_TARGETS = { bmr: 0, tdee: 0, kcal: 2000, protein: 130, carbs: 230, fat: 75, micro: defaultMicroTargets(), waterMl: 2500 };
 
 let viewDate = todayISO();
 let pendingProduct = null;
@@ -29,6 +29,7 @@ function switchTab(name) {
   if (name === 'diary') renderDiary();
   if (name === 'history') renderHistory();
   if (name === 'profile') renderProfile();
+  if (name === 'scan') preloadClassifier();
 }
 
 /* ---------------- Tagebuch ---------------- */
@@ -40,6 +41,7 @@ function renderDiary() {
   const t = targets();
   const total = sumDay(db.getState().diary[viewDate]);
   renderSummary(total, t);
+  renderWater(t);
 
   const day = db.getState().diary[viewDate] || {};
   $('#meals').innerHTML = MEALS.map((m) => {
@@ -93,6 +95,15 @@ function renderSummary(total, t) {
     </div>
     <div class="card">
       ${NUTRIENTS.slice(4).map((n) => `<div class="mini"><span>${n.label}</span><b>${round1(total[n.key])} ${n.unit}</b></div>`).join('')}
+    </div>
+    <div class="card micro-card">
+      <h3>Vitamine &amp; Mineralien</h3>
+      ${MICRONUTRIENTS.map((mn) => {
+        const v = total[mn.key] || 0;
+        const tgt = (t.micro || {})[mn.key] || 0;
+        const pct = tgt > 0 ? Math.round((v / tgt) * 100) : 0;
+        return `<div class="mini"><span>${mn.label}</span><b>${round1(v)} ${mn.unit} · ${pct} %</b></div>`;
+      }).join('')}
     </div>`;
 }
 
@@ -105,6 +116,37 @@ $('#nextDay').addEventListener('click', () => { viewDate = shiftISO(viewDate, 1)
 $('#todayBtn').addEventListener('click', () => { viewDate = todayISO(); renderDiary(); });
 $('#addFoodBtn').addEventListener('click', () => openFoodModal('search'));
 
+function renderWater(t) {
+  const ml = Math.round(db.getState().water[viewDate] || 0);
+  const tgt = t.waterMl || 2500;
+  const pct = Math.min(100, (ml / tgt) * 100);
+  $('#waterSection').innerHTML = `
+    <div class="card water-card">
+      <h3>💧 Flüssigkeit heute</h3>
+      <div class="kcal-big" style="font-size:1.5rem">${ml} <span>/ ${tgt} ml</span></div>
+      <div class="bar big"><div class="fill" style="width:${pct}%;background:#38bdf8"></div></div>
+      <div class="remain">${ml >= tgt ? '✔ Tagesziel erreicht!' : `${tgt - ml} ml fehlen noch`}</div>
+      <div class="actions">
+        <button class="water-btn" data-ml="250">+ 250 ml</button>
+        <button class="water-btn" data-ml="500">+ 500 ml</button>
+        <button class="water-btn" data-ml="1000">+ 1000 ml</button>
+        <input type="number" id="waterCustom" min="0" step="10" placeholder="ml" style="width:90px">
+        <button id="waterAddCustom">+ hinzufügen</button>
+      </div>
+    </div>`;
+  $$('#waterSection .water-btn').forEach((b) => b.addEventListener('click', () => {
+    db.addWater(viewDate, parseInt(b.dataset.ml, 10));
+    renderDiary();
+  }));
+  $('#waterAddCustom').addEventListener('click', () => {
+    const v = parseFloat($('#waterCustom').value);
+    if (v > 0) {
+      db.addWater(viewDate, v);
+      renderDiary();
+    }
+  });
+}
+
 /* ---------------- Verlauf ---------------- */
 function renderHistory() {
   const range = parseInt($('#rangeSel').value, 10) || 14;
@@ -112,7 +154,7 @@ function renderHistory() {
   const labels = [];
   const kcalData = [];
   const protData = [];
-  let sumK = 0, sumP = 0, days = 0, inTarget = 0, entries = 0;
+  let sumK = 0, sumP = 0, days = 0, inTarget = 0, entries = 0, wSum = 0, wDays = 0;
 
   for (let i = range - 1; i >= 0; i--) {
     const iso = shiftISO(todayISO(), -i);
@@ -127,6 +169,8 @@ function renderHistory() {
       if (t.kcal && s.kcal >= t.kcal * 0.9 && s.kcal <= t.kcal * 1.1) inTarget++;
     }
     for (const m of MEALS) entries += (db.getState().diary[iso]?.[m.key] || []).length;
+    const w = db.getState().water[iso] || 0;
+    if (w > 0) { wSum += w; wDays++; }
   }
 
   lineChart('chartKcal', labels, kcalData, t.kcal, 'Kalorien', '#4ade80');
@@ -138,7 +182,8 @@ function renderHistory() {
     <div class="card"><div class="tp"><div class="v">${days ? round1(sumK / days) : 0}</div><div class="l">Ø Kalorien / Tag</div></div></div>
     <div class="card"><div class="tp"><div class="v">${days ? round1(sumP / days) : 0} g</div><div class="l">Ø Protein / Tag</div></div></div>
     <div class="card"><div class="tp"><div class="v">${inTarget} / ${days}</div><div class="l">Tage im Kalorienziel (±10 %)</div></div></div>
-    <div class="card"><div class="tp"><div class="v">${entries}</div><div class="l">Lebensmitteleinträge gesamt</div></div></div>`;
+    <div class="card"><div class="tp"><div class="v">${entries}</div><div class="l">Lebensmitteleinträge gesamt</div></div></div>
+    <div class="card"><div class="tp"><div class="v">${wDays ? Math.round(wSum / wDays) : 0} ml</div><div class="l">Ø Flüssigkeit / Tag (${wDays} Tage)</div></div></div>`;
 }
 
 function destroyChart(id) {
@@ -228,6 +273,7 @@ function readProfileForm() {
     goal: f.elements.goal.value,
     proteinPerKg: parseFloat(f.elements.proteinPerKg.value) || 2.0,
     fatPercent: parseFloat(f.elements.fatPercent.value) || 0.30,
+    waterMl: Math.round(parseFloat(f.elements.waterMl.value) || 2500),
   };
 }
 
@@ -245,6 +291,10 @@ function updateTargetPreview() {
     <div class="tp"><div class="v">${t.protein} g</div><div class="l">Protein / Tag</div></div>
     <div class="tp"><div class="v">${t.carbs} g</div><div class="l">Kohlenhydrate / Tag</div></div>
     <div class="tp"><div class="v">${t.fat} g</div><div class="l">Fett / Tag</div></div>`;
+  const list = $('#microTargetList');
+  if (list) {
+    list.innerHTML = MICRONUTRIENTS.map((mn) => `<div class="mini"><span>${mn.label}</span><b>${t.micro[mn.key]} ${mn.unit}</b></div>`).join('');
+  }
 }
 
 function renderProfile() {
@@ -259,6 +309,7 @@ function renderProfile() {
     f.elements.goal.value = p.goal;
     f.elements.proteinPerKg.value = p.proteinPerKg;
     f.elements.fatPercent.value = String(p.fatPercent);
+    f.elements.waterMl.value = p.waterMl || 2500;
   }
   updateTargetPreview();
 }
@@ -424,6 +475,7 @@ $('#manualForm').addEventListener('submit', (e) => {
       sugars: num('mSugars'),
       fiber: num('mFiber'),
       salt: num('mSalt'),
+      ...Object.fromEntries(MICRONUTRIENTS.map((mn) => [mn.key, num('m_' + mn.key)])),
     },
   });
   closeFoodModal();
@@ -478,6 +530,16 @@ $('#barcodeLookupBtn').addEventListener('click', async () => {
 $('#barcodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#barcodeLookupBtn').click(); } });
 
 /* ---------------- Teller fotografieren ---------------- */
+let lastDishItems = [];
+
+function mealByHour() {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return 'breakfast';
+  if (h < 15) return 'lunch';
+  if (h < 21) return 'dinner';
+  return 'snacks';
+}
+
 async function handleDishImage(file) {
   if (!file) return;
   const dataUrl = await new Promise((resolve, reject) => {
@@ -492,47 +554,78 @@ async function handleDishImage(file) {
   const status = $('#dishStatus');
   const results = $('#dishResults');
   results.innerHTML = '';
-  status.textContent = 'KI-Modell wird geladen / Bild wird analysiert… (erstmalig ca. 16 MB Download)';
+  $('#dishAddAll').classList.add('hidden');
+  status.textContent = 'KI-Modell lädt und analysiert das Bild (Vollbild + 3×3 Ausschnitte)…';
   try {
-    const preds = await classifyDish(img);
-    status.textContent = 'Erkannt – tippe auf das passende Gericht:';
-    let shown = 0;
-    for (const p of preds) {
-      const food = matchFood(p.className);
-      if (!food) continue;
-      shown++;
+    const raw = await analyzeDish(img, (done, total) => {
+      status.textContent = `Analysiere Bild… ${done}/${total}`;
+    });
+    const items = aggregateDishResults(raw);
+    lastDishItems = items;
+    if (!items.length) {
+      status.textContent = 'Kein Gericht erkannt. Foto näher, gerader und bei gutem Licht aufnehmen – oder Barcode/Suche/manuelle Eingabe nutzen.';
+      return;
+    }
+    status.textContent = `${items.length} Gericht(e) erkannt – antippen zum Anpassen der Menge, oder alles auf einmal hinzufügen:`;
+    for (const item of items) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sr-item';
-      btn.innerHTML = `<span><span class="sr-name">${esc(food.name)}</span> <span class="sr-sub">${Math.round(p.probability * 100)} % sicher</span><br>
-        <span class="sr-sub">${round1(food.per100.kcal)} kcal/100 g · Vorschlag: ${food.grams} g</span></span>`;
+      btn.innerHTML = `<span><span class="sr-name">${esc(item.name)}</span> <span class="sr-sub">${Math.round(item.score * 100)} % sicher</span><br>
+        <span class="sr-sub">${round1(item.per100.kcal)} kcal/100 g · Protein ${round1(item.per100.protein)} g/100 g · Vorschlag: ${item.grams} g</span></span>`;
       btn.addEventListener('click', () => {
         openFoodModal('search');
         showProductPanel({
-          name: food.name,
+          name: item.name,
           brand: '🤖 Foto-Erkennung',
           barcode: '',
           quantity: '',
           image: dataUrl,
-          per100: { ...food.per100 },
-          defaultGrams: food.grams,
+          per100: { ...item.per100 },
+          defaultGrams: item.grams,
         });
       });
       results.appendChild(btn);
-      if (shown >= 5) break;
     }
-    if (!shown) {
-      status.textContent = 'Kein Gericht erkannt. Foto näher und bei gutem Licht aufnehmen – oder Barcode/Suche/manuelle Eingabe nutzen.';
-    }
+    const addAll = $('#dishAddAll');
+    addAll.textContent = `✅ Alle ${items.length} erkannten Gerichte hinzufügen`;
+    addAll.classList.remove('hidden');
   } catch (err) {
     status.textContent = 'Foto-Erkennung nicht verfügbar (' + err.message + '). Bitte Barcode-Scan, Suche oder manuelle Eingabe nutzen.';
   }
 }
+
+$('#dishAddAll').addEventListener('click', () => {
+  if (!lastDishItems.length) return;
+  const meal = $('#dishMeal').value || mealByHour();
+  for (const item of lastDishItems) {
+    db.addEntry(viewDate, meal, {
+      id: uid(),
+      name: item.name,
+      brand: '🤖 Foto-Erkennung',
+      barcode: '',
+      grams: item.grams,
+      per100: { ...item.per100 },
+    });
+  }
+  const n = lastDishItems.length;
+  $('#dishResults').innerHTML = '';
+  $('#dishAddAll').classList.add('hidden');
+  $('#dishStatus').textContent = `✔ ${n} Gericht(e) zur Mahlzeit hinzugefügt.`;
+  lastDishItems = [];
+  switchTab('diary');
+});
 
 $('#dishCamera').addEventListener('change', (e) => { handleDishImage(e.target.files[0]); e.target.value = ''; });
 $('#dishFile').addEventListener('change', (e) => { handleDishImage(e.target.files[0]); e.target.value = ''; });
 
 /* ---------------- Init ---------------- */
 $('#weightDate').value = todayISO();
+const microWrap = $('#microInputs');
+if (microWrap) {
+  microWrap.innerHTML = MICRONUTRIENTS.map((mn) => `<label>${mn.label} (${mn.unit})<input name="m_${mn.key}" type="number" step="any" min="0" value="0"></label>`).join('');
+}
+const dishMeal = $('#dishMeal');
+if (dishMeal) dishMeal.value = mealByHour();
 renderDiary();
 renderProfile();

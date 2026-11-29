@@ -16,6 +16,7 @@ function normalize(s) {
     profile: s && s.profile ? s.profile : null,
     diary: (s && s.diary) || {},
     weight: (s && s.weight) || {},
+    water: (s && s.water) || {},
   };
 }
 
@@ -24,7 +25,7 @@ function load() {
     const raw = storage.getItem(KEY);
     if (raw) return normalize(JSON.parse(raw));
   } catch (e) { /* korrupte Daten ignorieren */ }
-  return { profile: null, diary: {}, weight: {} };
+  return { profile: null, diary: {}, weight: {}, water: {} };
 }
 
 let state = load();
@@ -74,6 +75,11 @@ export function addWeight(iso, kg) {
   save();
 }
 
+export function addWater(iso, ml) {
+  state.water[iso] = (state.water[iso] || 0) + Math.max(0, Number(ml) || 0);
+  save();
+}
+
 export function exportJSON() {
   return JSON.stringify(state, null, 2);
 }
@@ -84,6 +90,6 @@ export function importJSON(text) {
 }
 
 export function clearAll() {
-  state = { profile: null, diary: {}, weight: {} };
+  state = { profile: null, diary: {}, weight: {}, water: {} };
   save();
 }
