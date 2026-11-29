@@ -1,4 +1,4 @@
-const CACHE = 'foodtracker-v1';
+const CACHE = 'foodtracker-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -28,19 +28,33 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// network-first: Updates kommen durch, offline/bei CDN-Ausfall greift der Cache
-// (damit ist auch das ~34 MB KI-Modell nach dem ersten Laden offline verfuegbar)
+// network-first: Updates kommen durch; bei Netzwerkfehlern greift der Cache.
+// Wichtig: niemals undefined antworten (das wuerde die Seite "tot" aussehen lassen).
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  let sameOrigin = false;
+  try {
+    sameOrigin = new URL(e.request.url).origin === self.location.origin;
+  } catch (err) { /* ignorieren */ }
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        if (res && res.ok) {
+        if (res && res.ok && (sameOrigin || res.type === 'cors')) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() =>
+        caches.match(e.request).then((cached) => {
+          if (cached) return cached;
+          if (e.request.mode === 'navigate') {
+            return caches.match('./index.html').then(
+              (shell) => shell || new Response('<h1>offline</h1>', { status: 504, headers: { 'Content-Type': 'text/html' } })
+            );
+          }
+          return new Response('offline', { status: 504 });
+        })
+      )
   );
 });
