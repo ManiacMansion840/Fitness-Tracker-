@@ -644,15 +644,41 @@ $('#dishCamera').addEventListener('change', (e) => { handleDishImage(e.target.fi
 $('#dishFile').addEventListener('change', (e) => { handleDishImage(e.target.files[0]); e.target.value = ''; });
 
 /* ---------------- Init ---------------- */
-$('#weightDate').value = todayISO();
-const microWrap = $('#microInputs');
-if (microWrap) {
-  microWrap.innerHTML = MICRONUTRIENTS.map((mn) => `<label>${mn.label} (${mn.unit})<input name="m_${mn.key}" type="number" step="any" min="0" value="0"></label>`).join('');
+try {
+  $('#weightDate').value = todayISO();
+  const microWrap = $('#microInputs');
+  if (microWrap) {
+    microWrap.innerHTML = MICRONUTRIENTS.map((mn) => `<label>${mn.label} (${mn.unit})<input name="m_${mn.key}" type="number" step="any" min="0" value="0"></label>`).join('');
+  }
+  const dishMeal = $('#dishMeal');
+  if (dishMeal) dishMeal.value = mealByHour();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('https')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  renderDiary();
+  renderProfile();
+} catch (e) {
+  console.error('Init-Fehler:', e);
+  const f = $('#fatalError');
+  if (f) {
+    f.classList.remove('hidden');
+    f.textContent = 'Fehler beim Start: ' + (e && e.message ? e.message : e) + ' – bitte „App-Cache zurücksetzen" drücken oder hart neu laden.';
+  }
 }
-const dishMeal = $('#dishMeal');
-if (dishMeal) dishMeal.value = mealByHour();
-if ('serviceWorker' in navigator && location.protocol.startsWith('https')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}
-renderDiary();
-renderProfile();
+
+$('#resetAppBtn').addEventListener('click', async () => {
+  if (!confirm('Service Worker und Browser-Cache dieser App zurücksetzen und neu laden? Deine gespeicherten Ernährungsdaten bleiben erhalten.')) return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if (window.caches) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch (e) {
+    console.warn('Cache-Reset fehlgeschlagen:', e);
+  }
+  location.reload();
+});

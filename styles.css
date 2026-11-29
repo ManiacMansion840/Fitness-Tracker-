@@ -259,3 +259,14 @@ fieldset.per100 label { display: flex; flex-direction: column; gap: 0.2rem; font
 .micro-targets summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
 .micro-card h3 { font-size: 1rem; margin: 0 0 0.4rem; }
 .water-card h3 { font-size: 1rem; margin: 0 0 0.3rem; }
+
+.fatal-banner {
+  background: #7f1d1d;
+  color: #fecaca;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  padding: 0.7rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  word-break: break-word;
+}
