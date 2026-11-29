@@ -554,12 +554,31 @@ async function handleDishImage(file) {
   const img = $('#dishPreview');
   img.src = dataUrl;
   img.classList.remove('hidden');
-  try {
-    if (img.decode) await img.decode();
-  } catch (e) { /* ignorieren, Prüfung unten greift */ }
+  // robust warten, bis das Bild dekodiert ist (decode() + onload + Timeout)
+  await new Promise((resolve) => {
+    let done = false;
+    const fin = () => { if (!done) { done = true; resolve(); } };
+    if (img.complete && img.naturalWidth > 0) return fin();
+    img.onload = fin;
+    img.onerror = fin;
+    if (img.decode) img.decode().then(fin, fin);
+    setTimeout(fin, 4000);
+  });
+  let srcEl = img;
   if (!img.naturalWidth || !img.naturalHeight) {
-    $('#dishStatus').textContent = 'Bild konnte nicht geladen werden (0×0) – bitte Foto erneut aufnehmen/wählen.';
-    return;
+    // Fallback: direkt aus der Datei dekodieren (createImageBitmap), umgeht das <img>
+    try {
+      const bmp = await createImageBitmap(file);
+      const c = document.createElement('canvas');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      srcEl = c;
+      img.src = c.toDataURL('image/jpeg', 0.85);
+    } catch (e) {
+      $('#dishStatus').textContent = 'Bild konnte nicht geladen werden (0×0) – bitte Foto erneut aufnehmen/wählen.';
+      return;
+    }
   }
   const status = $('#dishStatus');
   const results = $('#dishResults');
@@ -568,7 +587,7 @@ async function handleDishImage(file) {
   status.textContent = 'KI-Modell lädt und analysiert das Bild (Vollbild + 3×3 Ausschnitte)…';
   try {
     const raw = await analyzeDish(
-      img,
+      srcEl,
       (done, total) => { status.textContent = `Analysiere Bild… ${done}/${total}`; },
       (s) => { if (s) status.textContent = s; }
     );
@@ -644,15 +663,41 @@ $('#dishCamera').addEventListener('change', (e) => { handleDishImage(e.target.fi
 $('#dishFile').addEventListener('change', (e) => { handleDishImage(e.target.files[0]); e.target.value = ''; });
 
 /* ---------------- Init ---------------- */
-$('#weightDate').value = todayISO();
-const microWrap = $('#microInputs');
-if (microWrap) {
-  microWrap.innerHTML = MICRONUTRIENTS.map((mn) => `<label>${mn.label} (${mn.unit})<input name="m_${mn.key}" type="number" step="any" min="0" value="0"></label>`).join('');
+try {
+  $('#weightDate').value = todayISO();
+  const microWrap = $('#microInputs');
+  if (microWrap) {
+    microWrap.innerHTML = MICRONUTRIENTS.map((mn) => `<label>${mn.label} (${mn.unit})<input name="m_${mn.key}" type="number" step="any" min="0" value="0"></label>`).join('');
+  }
+  const dishMeal = $('#dishMeal');
+  if (dishMeal) dishMeal.value = mealByHour();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('https')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  renderDiary();
+  renderProfile();
+} catch (e) {
+  console.error('Init-Fehler:', e);
+  const f = $('#fatalError');
+  if (f) {
+    f.classList.remove('hidden');
+    f.textContent = 'Fehler beim Start: ' + (e && e.message ? e.message : e) + ' – bitte „App-Cache zurücksetzen" drücken oder hart neu laden.';
+  }
 }
-const dishMeal = $('#dishMeal');
-if (dishMeal) dishMeal.value = mealByHour();
-if ('serviceWorker' in navigator && location.protocol.startsWith('https')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}
-renderDiary();
-renderProfile();
+
+$('#resetAppBtn').addEventListener('click', async () => {
+  if (!confirm('Service Worker und Browser-Cache dieser App zurücksetzen und neu laden? Deine gespeicherten Ernährungsdaten bleiben erhalten.')) return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if (window.caches) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch (e) {
+    console.warn('Cache-Reset fehlgeschlagen:', e);
+  }
+  location.reload();
+});
